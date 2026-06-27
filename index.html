@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>会議アジェンダ スマートテンプレート</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .drag-over { border: 2px dashed #6366f1 !important; background: #eef2ff; }
+  .timeline-bar { transition: width 0.3s ease; }
+  [draggable="true"] { cursor: grab; }
+  [draggable="true"]:active { cursor: grabbing; }
+  .phase-badge { display: inline-block; min-width: 80px; text-align: center; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-5xl mx-auto p-4">
+  <!-- Header -->
+  <header class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-gray-800">📋 会議アジェンダ スマートテンプレート</h1>
+      <p class="text-gray-500 text-sm mt-1">会議を構造化し、スムーズな進行をサポート</p>
+    </div>
+    <div class="flex gap-2">
+      <select id="templateSelect" class="border rounded-lg px-3 py-2 text-sm bg-white" aria-label="テンプレートプリセット">
+        <option value="">プリセットを選択</option>
+        <option value="weekly">週次ミーティング</option>
+        <option value="1on1">1on1</option>
+        <option value="sprint">スプリントレビュー</option>
+      </select>
+      <button onclick="newMeeting()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700" aria-label="新規会議作成">+ 新規</button>
+    </div>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+    <!-- Sidebar: Meeting List -->
+    <aside class="lg:col-span-1">
+      <div class="bg-white rounded-xl shadow-sm p-4">
+        <h2 class="font-semibold text-gray-700 mb-3 text-sm">保存済み会議</h2>
+        <div id="meetingList" class="space-y-2 max-h-96 overflow-y-auto"></div>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="lg:col-span-3 space-y-4">
+      <!-- Meeting Info -->
+      <section class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="font-semibold text-gray-800 mb-4">会議情報</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm text-gray-600 mb-1" for="meetingTitle">件名</label>
+            <input id="meetingTitle" type="text" placeholder="例: 2026年Q2 戦略会議" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none" aria-label="会議件名">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1" for="meetingDatetime">日時</label>
+            <input id="meetingDatetime" type="datetime-local" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none" aria-label="会議日時">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1" for="meetingLocation">場所</label>
+            <input id="meetingLocation" type="text" placeholder="例: 会議室A / Zoom" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none" aria-label="会議場所">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1" for="meetingAttendees">参加者</label>
+            <input id="meetingAttendees" type="text" placeholder="例: 田中, 鈴木, 山田" class="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none" aria-label="参加者">
+          </div>
+        </div>
+      </section>
+
+      <!-- Agenda Items -->
+      <section class="bg-white rounded-xl shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-semibold text-gray-800">アジェンダアイテム</h2>
+          <div class="text-sm text-gray-500">合計: <span id="totalTime">0</span>分</div>
+        </div>
+        <div id="agendaList" class="space-y-2 mb-4"></div>
+        <button onclick="addAgendaItem()" class="w-full border-2 border-dashed border-gray-300 text-gray-500 rounded-lg py-3 text-sm hover:border-indigo-400 hover:text-indigo-600 transition" aria-label="アジェンダアイテムを追加">
+          + アジェンダを追加
+        </button>
+      </section>
+
+      <!-- Timeline -->
+      <section class="bg-white rounded-xl shadow-sm p-5">
+        <h2 class="font-semibold text-gray-800 mb-4">タイムライン</h2>
+        <div id="timeline" class="space-y-2"></div>
+      </section>
+
+      <!-- Action Items -->
+      <section class="bg-white rounded-xl shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="font-semibold text-gray-800">アクションアイテム</h2>
+          <button onclick="addActionItem()" class="text-sm text-indigo-600 hover:text-indigo-800" aria-label="アクションアイテムを追加">+ 追加</button>
+        </div>
+        <div id="actionList" class="space-y-2"></div>
+      </section>
+
+      <!-- Buttons -->
+      <div class="flex gap-3 flex-wrap">
+        <button onclick="saveMeeting()" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm hover:bg-indigo-700" aria-label="会議を保存">💾 保存</button>
+        <button onclick="copyMarkdown()" class="bg-green-600 text-white px-5 py-2 rounded-lg text-sm hover:bg-green-700" aria-label="Markdownとしてコピー">📋 Markdownとしてコピー</button>
+        <button onclick="deleteMeeting()" class="bg-red-100 text-red-600 px-5 py-2 rounded-lg text-sm hover:bg-red-200" aria-label="現在の会議を削除">🗑 削除</button>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="toast" class="fixed bottom-4 right-4 bg-gray-800 text-white px-4 py-2 rounded-lg text-sm opacity-0 transition-opacity duration-300 pointer-events-none" role="alert" aria-live="polite"></div>
+
+<script>
+let currentId = null;
+let agendaItems = [];
+let actionItems = [];
+let dragSrcIdx = null;
+
+const TEMPLATES = {
+  weekly: {
+    title: '週次チームミーティング',
+    location: '会議室A / Zoom',
+    attendees: 'チームメンバー全員',
+    agenda: [
+      { title: '前回アクション確認', duration: 5, owner: 'ファシリテーター', memo: '前回のアクションアイテムの進捗確認' },
+      { title: '今週のハイライト', duration: 10, owner: '各担当', memo: '各自の成果・進捗を共有' },
+      { title: '課題・ブロッカー共有', duration: 10, owner: '各担当', memo: 'チームで解決すべき課題を洗い出す' },
+      { title: '来週の計画', duration: 10, owner: 'ファシリテーター', memo: '優先事項と目標を確認' },
+      { title: 'アクションアイテム整理', duration: 5, owner: 'ファシリテーター', memo: '担当者と期限を明確にする' },
+    ]
+  },
+  '1on1': {
+    title: '1on1ミーティング',
+    location: '会議室B / Zoom',
+    attendees: 'マネージャー, メンバー',
+    agenda: [
+      { title: '近況確認', duration: 5, owner: 'マネージャー', memo: '体調・気持ちの確認' },
+      { title: 'タスク進捗確認', duration: 10, owner: 'メンバー', memo: '進行中タスクの状況共有' },
+      { title: 'キャリア・成長について', duration: 10, owner: '両者', memo: '目標に対する進捗・次のステップ' },
+      { title: 'フィードバック', duration: 10, owner: 'マネージャー', memo: '具体的なフィードバックを提供' },
+    ]
+  },
+  sprint: {
+    title: 'スプリントレビュー',
+    location: '大会議室',
+    attendees: '開発チーム, PO, ステークホルダー',
+    agenda: [
+      { title: 'スプリント目標の確認', duration: 5, owner: 'SM', memo: 'スプリント目標の達成状況を概説' },
+      { title: '完了アイテムのデモ', duration: 20, owner: '開発チーム', memo: '各ストーリーのデモ実施' },
+      { title: 'バックログレビュー', duration: 10, owner: 'PO', memo: 'プロダクトバックログの優先度を確認・更新' },
+      { title: '次スプリントの計画', duration: 15, owner: 'PO + チーム', memo: '次スプリントの候補アイテムを議論' },
+    ]
+  }
+};
+
+function generateId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.opacity = '1';
+  setTimeout(() => t.style.opacity = '0', 2500);
+}
+
+function loadMeetings() {
+  return JSON.parse(localStorage.getItem('meetings_v1') || '[]');
+}
+function saveMeetings(arr) {
+  localStorage.setItem('meetings_v1', JSON.stringify(arr));
+}
+
+function newMeeting() {
+  currentId = null;
+  agendaItems = [];
+  actionItems = [];
+  document.getElementById('meetingTitle').value = '';
+  document.getElementById('meetingDatetime').value = '';
+  document.getElementById('meetingLocation').value = '';
+  document.getElementById('meetingAttendees').value = '';
+  renderAgenda();
+  renderTimeline();
+  renderActions();
+}
+
+function applyTemplate(key) {
+  const tpl = TEMPLATES[key];
+  if (!tpl) return;
+  document.getElementById('meetingTitle').value = tpl.title;
+  document.getElementById('meetingLocation').value = tpl.location;
+  document.getElementById('meetingAttendees').value = tpl.attendees;
+  agendaItems = tpl.agenda.map(a => ({ ...a, id: generateId() }));
+  actionItems = [];
+  renderAgenda();
+  renderTimeline();
+  renderActions();
+  showToast(`テンプレート「${tpl.title}」を適用しました`);
+}
+
+document.getElementById('templateSelect').addEventListener('change', function() {
+  if (this.value) { applyTemplate(this.value); this.value = ''; }
+});
+
+function addAgendaItem(item = null) {
+  const newItem = item || { id: generateId(), title: '', duration: 10, owner: '', memo: '' };
+  agendaItems.push(newItem);
+  renderAgenda();
+  renderTimeline();
+}
+
+function removeAgendaItem(id) {
+  agendaItems = agendaItems.filter(a => a.id !== id);
+  renderAgenda();
+  renderTimeline();
+}
+
+function moveAgenda(idx, dir) {
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= agendaItems.length) return;
+  [agendaItems[idx], agendaItems[newIdx]] = [agendaItems[newIdx], agendaItems[idx]];
+  renderAgenda();
+  renderTimeline();
+}
+
+function updateAgendaField(id, field, value) {
+  const item = agendaItems.find(a => a.id === id);
+  if (item) {
+    item[field] = field === 'duration' ? (parseInt(value) || 0) : value;
+    renderTimeline();
+  }
+}
+
+function renderAgenda() {
+  const list = document.getElementById('agendaList');
+  const total = agendaItems.reduce((s, a) => s + (parseInt(a.duration) || 0), 0);
+  document.getElementById('totalTime').textContent = total;
+
+  list.innerHTML = agendaItems.map((item, i) => `
+    <div class="border rounded-lg p-3 bg-gray-50 hover:bg-gray-100 transition"
+         draggable="true"
+         ondragstart="dragSrcIdx=${i}"
+         ondragover="event.preventDefault();this.classList.add('drag-over')"
+         ondragleave="this.classList.remove('drag-over')"
+         ondrop="event.preventDefault();this.classList.remove('drag-over');dropAgenda(${i})"
+         aria-label="アジェンダアイテム ${i+1}">
+      <div class="flex items-center gap-2 mb-2">
+        <span class="text-gray-400 text-sm font-bold w-5">${i+1}.</span>
+        <input type="text" value="${escHtml(item.title)}" placeholder="議題タイトル"
+          class="flex-1 border rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-300 focus:outline-none bg-white"
+          oninput="updateAgendaField('${item.id}','title',this.value)"
+          aria-label="議題タイトル">
+        <input type="number" value="${item.duration}" min="1" max="180"
+          class="w-16 border rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-300 focus:outline-none bg-white text-center"
+          oninput="updateAgendaField('${item.id}','duration',this.value)"
+          aria-label="所要時間（分）">
+        <span class="text-xs text-gray-500">分</span>
+        <input type="text" value="${escHtml(item.owner)}" placeholder="担当者"
+          class="w-24 border rounded px-2 py-1 text-sm focus:ring-1 focus:ring-indigo-300 focus:outline-none bg-white"
+          oninput="updateAgendaField('${item.id}','owner',this.value)"
+          aria-label="担当者">
+        <button onclick="moveAgenda(${i},-1)" class="p-1 text-gray-400 hover:text-indigo-600 disabled:opacity-30" ${i===0?'disabled':''} aria-label="上に移動">▲</button>
+        <button onclick="moveAgenda(${i},1)" class="p-1 text-gray-400 hover:text-indigo-600 disabled:opacity-30" ${i===agendaItems.length-1?'disabled':''} aria-label="下に移動">▼</button>
+        <button onclick="removeAgendaItem('${item.id}')" class="p-1 text-red-400 hover:text-red-600" aria-label="削除">✕</button>
+      </div>
+      <textarea placeholder="メモ（任意）" rows="1"
+        class="w-full border rounded px-2 py-1 text-sm text-gray-600 focus:ring-1 focus:ring-indigo-300 focus:outline-none bg-white resize-none ml-5"
+        oninput="updateAgendaField('${item.id}','memo',this.value)"
+        aria-label="メモ">${escHtml(item.memo)}</textarea>
+    </div>
+  `).join('');
+}
+
+function dropAgenda(targetIdx) {
+  if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+  const moved = agendaItems.splice(dragSrcIdx, 1)[0];
+  agendaItems.splice(targetIdx, 0, moved);
+  dragSrcIdx = null;
+  renderAgenda();
+  renderTimeline();
+}
+
+function renderTimeline() {
+  const container = document.getElementById('timeline');
+  const total = agendaItems.reduce((s, a) => s + (parseInt(a.duration) || 0), 0);
+  if (total === 0) { container.innerHTML = '<p class="text-gray-400 text-sm">アジェンダを追加するとタイムラインが表示されます</p>'; return; }
+
+  const colors = ['bg-indigo-400','bg-blue-400','bg-teal-400','bg-green-400','bg-yellow-400','bg-orange-400','bg-pink-400','bg-purple-400'];
+  let elapsed = 0;
+  container.innerHTML = agendaItems.map((item, i) => {
+    const dur = parseInt(item.duration) || 0;
+    const pct = total > 0 ? Math.round(dur / total * 100) : 0;
+    const start = elapsed;
+    elapsed += dur;
+    return `
+      <div class="flex items-center gap-3">
+        <div class="text-xs text-gray-500 w-10 text-right shrink-0">${start}分</div>
+        <div class="flex-1 bg-gray-100 rounded-full h-7 overflow-hidden">
+          <div class="timeline-bar h-full ${colors[i % colors.length]} flex items-center px-2 rounded-full" style="width:${Math.max(pct,5)}%">
+            <span class="text-white text-xs truncate">${escHtml(item.title) || '（未入力）'}</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-500 w-8 shrink-0">${dur}分</div>
+      </div>`;
+  }).join('') + `
+    <div class="flex items-center gap-3">
+      <div class="text-xs text-gray-500 w-10 text-right shrink-0">${elapsed}分</div>
+      <div class="flex-1 h-7 flex items-center"><span class="text-xs text-gray-400">終了</span></div>
+    </div>`;
+}
+
+function addActionItem() {
+  actionItems.push({ id: generateId(), text: '', done: false });
+  renderActions();
+}
+
+function renderActions() {
+  const list = document.getElementById('actionList');
+  if (actionItems.length === 0) {
+    list.innerHTML = '<p class="text-gray-400 text-sm">アクションアイテムを追加してください</p>';
+    return;
+  }
+  list.innerHTML = actionItems.map((item, i) => `
+    <div class="flex items-center gap-2">
+      <input type="checkbox" ${item.done ? 'checked' : ''} class="w-4 h-4 accent-indigo-600"
+        onchange="actionItems[${i}].done=this.checked;renderActions()"
+        aria-label="完了チェック">
+      <input type="text" value="${escHtml(item.text)}" placeholder="アクションアイテム"
+        class="flex-1 border rounded px-2 py-1 text-sm ${item.done ? 'line-through text-gray-400' : ''} focus:ring-1 focus:ring-indigo-300 focus:outline-none"
+        oninput="actionItems[${i}].text=this.value"
+        aria-label="アクションアイテム内容">
+      <button onclick="actionItems.splice(${i},1);renderActions()" class="text-red-400 hover:text-red-600 text-sm" aria-label="削除">✕</button>
+    </div>
+  `).join('');
+}
+
+function getCurrentData() {
+  return {
+    id: currentId || generateId(),
+    title: document.getElementById('meetingTitle').value || '（無題）',
+    datetime: document.getElementById('meetingDatetime').value,
+    location: document.getElementById('meetingLocation').value,
+    attendees: document.getElementById('meetingAttendees').value,
+    agenda: agendaItems,
+    actions: actionItems,
+    savedAt: new Date().toISOString()
+  };
+}
+
+function saveMeeting() {
+  const data = getCurrentData();
+  currentId = data.id;
+  let meetings = loadMeetings();
+  const idx = meetings.findIndex(m => m.id === data.id);
+  if (idx >= 0) meetings[idx] = data;
+  else meetings = [data, ...meetings].slice(0, 20);
+  saveMeetings(meetings);
+  renderMeetingList();
+  showToast('会議を保存しました');
+}
+
+function loadMeeting(id) {
+  const meetings = loadMeetings();
+  const m = meetings.find(x => x.id === id);
+  if (!m) return;
+  currentId = m.id;
+  document.getElementById('meetingTitle').value = m.title;
+  document.getElementById('meetingDatetime').value = m.datetime || '';
+  document.getElementById('meetingLocation').value = m.location || '';
+  document.getElementById('meetingAttendees').value = m.attendees || '';
+  agendaItems = m.agenda || [];
+  actionItems = m.actions || [];
+  renderAgenda();
+  renderTimeline();
+  renderActions();
+}
+
+function deleteMeeting() {
+  if (!currentId) { showToast('保存されていません'); return; }
+  if (!confirm('この会議を削除しますか？')) return;
+  let meetings = loadMeetings().filter(m => m.id !== currentId);
+  saveMeetings(meetings);
+  currentId = null;
+  renderMeetingList();
+  showToast('削除しました');
+}
+
+function renderMeetingList() {
+  const meetings = loadMeetings();
+  const list = document.getElementById('meetingList');
+  if (meetings.length === 0) {
+    list.innerHTML = '<p class="text-gray-400 text-xs">保存された会議はありません</p>';
+    return;
+  }
+  list.innerHTML = meetings.map(m => `
+    <button onclick="loadMeeting('${m.id}')"
+      class="w-full text-left border rounded-lg p-2 text-sm hover:bg-indigo-50 hover:border-indigo-300 transition ${currentId===m.id?'border-indigo-400 bg-indigo-50':''}"
+      aria-label="${escHtml(m.title)} を読み込む">
+      <div class="font-medium text-gray-700 truncate">${escHtml(m.title)}</div>
+      <div class="text-xs text-gray-400">${m.datetime ? new Date(m.datetime).toLocaleDateString('ja-JP') : '日時未設定'}</div>
+    </button>
+  `).join('');
+}
+
+function copyMarkdown() {
+  const data = getCurrentData();
+  let md = `# ${data.title}\n\n`;
+  if (data.datetime) md += `**日時**: ${new Date(data.datetime).toLocaleString('ja-JP')}\n`;
+  if (data.location) md += `**場所**: ${data.location}\n`;
+  if (data.attendees) md += `**参加者**: ${data.attendees}\n`;
+  md += '\n## アジェンダ\n\n';
+  let elapsed = 0;
+  agendaItems.forEach((item, i) => {
+    const dur = parseInt(item.duration) || 0;
+    md += `### ${i+1}. ${item.title || '（未入力）'}\n`;
+    md += `- **所要時間**: ${dur}分（${elapsed}分〜${elapsed+dur}分）\n`;
+    if (item.owner) md += `- **担当者**: ${item.owner}\n`;
+    if (item.memo) md += `- **メモ**: ${item.memo}\n`;
+    md += '\n';
+    elapsed += dur;
+  });
+  if (actionItems.length > 0) {
+    md += '## アクションアイテム\n\n';
+    actionItems.forEach(a => { md += `- [${a.done ? 'x' : ' '}] ${a.text}\n`; });
+  }
+  navigator.clipboard.writeText(md).then(() => showToast('Markdownをコピーしました！')).catch(() => showToast('コピーに失敗しました'));
+}
+
+function escHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Init
+renderMeetingList();
+renderAgenda();
+renderTimeline();
+renderActions();
+</script>
+</body>
+</html>
